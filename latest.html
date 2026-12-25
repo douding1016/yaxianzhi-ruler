@@ -40,6 +40,10 @@ tr.rw:hover{background:#F0F6FF}
 .chart-panel{background:#fff;border:1px solid var(--line);border-radius:10px;padding:16px;margin-top:16px}
 .ch-title{font-weight:700;color:var(--blue);margin-bottom:6px}
 .ch-stat{font-size:12px;color:var(--muted);margin-bottom:10px;line-height:1.7}
+.gx,.gy{stroke:#B7C2D1;stroke-dasharray:4 3;stroke-width:1}
+.gd{fill:#1F4E79;stroke:#fff;stroke-width:1.5}
+.gt{font-size:11px;fill:#1A202C}
+.gt-box{fill:#EDF2F7}
 </style></head>
 <body><div class="wrap">
 <h1>鸭先知 · 三把尺子估值日报（A股）</h1>
@@ -139,7 +143,34 @@ function drawChart(S,code){
     <path d="${path}" fill="none" stroke="#1F4E79" stroke-width="1.6"/>
     <circle cx="${X(pts.length-1)}" cy="${Y(last[1])}" r="4" fill="#C05621"/>
     ${ylab}${xlab}
-  </svg>`;
+    <g class="cross" visibility="hidden">
+      <line class="gx" y1="${P.t}" y2="${H-P.b}"/>
+      <line class="gy" x1="${P.l}" x2="${W-P.r}"/>
+      <circle class="gd" r="5"/>
+      <rect class="gt-box" x="0" y="0" width="150" height="20" rx="4"/>
+      <text class="gt" x="0" y="0"></text>
+    </g></svg>`;
+  const svg=box.querySelector('svg');
+  const g=svg.querySelector('.cross');
+  const gx=g.querySelector('.gx'), gy=g.querySelector('.gy'), gd=g.querySelector('.gd'),
+        gt=g.querySelector('.gt'), gtBox=g.querySelector('.gt-box');
+  function onMove(e){
+    const rect=svg.getBoundingClientRect();
+    const x=(e.clientX-rect.left)*W/rect.width;
+    let i=Math.round((x-P.l)/(W-P.l-P.r)*(pts.length-1));
+    i=Math.max(0,Math.min(pts.length-1,i));
+    const pt=pts[i], cx=X(i), cy=Y(pt[1]);
+    gx.setAttribute('x1',cx); gx.setAttribute('x2',cx);
+    gy.setAttribute('y1',cy); gy.setAttribute('y2',cy);
+    gd.setAttribute('cx',cx); gd.setAttribute('cy',cy);
+    gt.textContent=`${pt[0]}　${pt[1].toFixed(2)}`;
+    const tx=Math.min(cx+10, W-156);
+    gtBox.setAttribute('x',tx); gtBox.setAttribute('y',Math.max(P.t,cy-24));
+    gt.setAttribute('x',tx+6); gt.setAttribute('y',Math.max(P.t+14,cy-11));
+    g.setAttribute('visibility','visible');
+  }
+  svg.addEventListener('mousemove', onMove);
+  svg.addEventListener('mouseleave', ()=>g.setAttribute('visibility','hidden'));
 }
 renderTabs(); renderPanel();
 </script></body></html>
