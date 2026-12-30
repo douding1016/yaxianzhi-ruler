@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>自定义查询 · 鸭先知三把尺子</title>
+<style>
+:root{--blue:#1F4E79;--bg:#F5F7FA;--line:#E2E8F0;--text:#1A202C;--muted:#64748B}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Microsoft YaHei","PingFang SC",sans-serif;background:var(--bg);color:var(--text);padding:20px}
+.wrap{max-width:1160px;margin:0 auto}
+h1{font-size:22px;color:var(--blue);margin-bottom:6px}
+.backlink{display:inline-block;margin-bottom:12px;font-size:13px;color:var(--blue);text-decoration:none}
+.meta-line{color:var(--muted);font-size:13px;margin-bottom:14px;line-height:1.7}
+.bar{display:flex;gap:10px;margin-bottom:12px;flex-wrap:wrap}
+.bar input{padding:10px 12px;width:340px;max-width:100%;border:1px solid var(--line);border-radius:8px;font-size:14px}
+.bar button{padding:10px 18px;background:var(--blue);color:#fff;border:0;border-radius:8px;font-size:14px;cursor:pointer}
+.bar button:disabled{opacity:.5;cursor:default}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:18px}
+.chip{background:#fff;border:1px solid var(--line);border-radius:20px;padding:5px 12px;font-size:12px;color:#475569;cursor:pointer}
+.chip:hover{border-color:var(--blue);color:var(--blue)}
+.card{background:#fff;border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:16px}
+.card h3{color:var(--blue);font-size:15px;margin-bottom:4px}
+.formula{font-size:12px;color:var(--muted);margin-bottom:10px}
+.stat{display:flex;gap:22px;flex-wrap:wrap;font-size:13px;margin:8px 0}
+.stat b{color:var(--blue)}
+.unavailable{color:#C53030;font-size:13px;margin-top:6px}
+.badge{display:inline-block;border-radius:4px;padding:1px 7px;font-size:11px}
+.badge.low{background:#E6F4EA;color:#1E7D32}
+.badge.mid{background:#EDF2F7;color:#4A5568}
+.badge.high{background:#FDECEC;color:#C53030}
+.chart{margin-top:10px}
+.error{color:#C53030;font-size:14px;padding:10px 0;line-height:1.7}
+.tag{display:inline-block;background:#FFF4E5;color:#C05621;border-radius:4px;padding:1px 7px;font-size:11px;margin-left:6px}
+.foot{margin-top:16px;font-size:12px;color:var(--muted);line-height:1.8}
+.gx,.gy{stroke:#B7C2D1;stroke-dasharray:4 3;stroke-width:1}
+.gd{fill:#1F4E79;stroke:#fff;stroke-width:1.5}
+.gt{font-size:11px;fill:#1A202C}
+.gt-box{fill:#EDF2F7}
+.kv{font-size:12px;color:var(--muted);margin-top:6px;line-height:1.8}
+</style></head>
+<body><div class="wrap">
+<a class="backlink" href="latest.html">← 返回今日日报</a>
+<h1>自定义查询 · 鸭先知三把尺子</h1>
+<div class="meta-line">
+输入任意 A 股代码或名称，实时计算 <b>鸭比率 / 鸭银率 / 鸭科率</b> 的当前分值、<b>近十年分位数</b>、<b>10 年 / 5 年 / 1 年最低值</b>与<b>过程线</b>（可悬停查看横纵坐标）。<br>
+口径与日报完全一致：因子取最新年报；历史复合分 = 历史估值倍数 ÷ 最新一期质量因子（固定回溯）；数据自 2018-01 起；数值越小越便宜。
+</div>
+<div class="bar">
+  <input id="q" placeholder="如：600285 / 羚锐制药 / 601187" onkeydown="if(event.key==='Enter')run()">
+  <button id="btn" onclick="run()">查询</button>
+</div>
+<div class="chips">
+  <span class="chip" onclick="quick('600285')">600285 羚锐制药</span>
+  <span class="chip" onclick="quick('600887')">600887 伊利股份</span>
+  <span class="chip" onclick="quick('601187')">601187 厦门银行</span>
+  <span class="chip" onclick="quick('300502')">300502 新易盛</span>
+  <span class="chip" onclick="quick('603444')">603444 吉比特</span>
+</div>
+<div id="out"></div>
+<div class="foot">
+说明：当前估值为最新收盘快照（<span id="snap">—</span>），历史估值序列取自东方财富估值分析接口，每次查询实时拉取。鸭比率/鸭科率要求扣非净利为正；KR 为现金股息率、未含回购；鸭银率仅适用商业银行。三把尺子刻度不同，不可跨尺子比较绝对值。本页仅为公开数据整理与指标计算，<b>不构成投资建议</b>。
+</div>
+</div>
+<script>
+const API = "https://datacenter.eastmoney.com/securities/api/data/v1/get";
+const CFG = {kc_cap:1.8, kg_low:0.7, kg_high:1.8};
+const NAME_MAP = {ybr:"鸭比率", bank:"鸭银率", tech:"鸭科率"};
+const FORMULA = {
+  ybr: "YBR = PE(TTM) ÷ (ROA × KC × KR)",
+  bank: "鸭银率 = PB ÷ (年化ROE × 拨备覆盖率 × 派息率)",
+  tech: "鸭科率 = PE(TTM) ÷ (ROIC × GM × KG)"
+};
+const SCOPE = {
+  ybr: "适用：有利润、有现金、肯分红的消费/收息/公用事业/高周转制造；银行、分红趋零、亏损股不适用",
+  bank: "适用：仅商业银行（国有大行、股份行、城商行、农商行）；非银金融不适用",
+  tech: "适用：已盈利的制造业与科技（车企、锂电、半导体、高端制造等）；亏损期、强周期顶点不适用"
+};
+let UNI = null;
+
+function num(v){ if(v===null||v===undefined||v==="") return null; const f=typeof v==="number"?v:parseFloat(v); return isFinite(f)?f:null; }
+function r2(v){ return (v===null||v===undefined)?null:Math.round(v*100)/100; }
+function fmt(v){ return (v===null||v===undefined||v==="")?"—":(typeof v==="number"?v.toFixed(2):v); }
+function secucode(code){ return code.startsWith("60")||code.startsWith("68")||code.startsWith("90") ? code+".SH" : code+".SZ"; }
+function pctBadge(p){
+  if(p===null||p===undefined) return '<span class="badge mid">—</span>';
+  const cls = p<=20?"low":(p>=80?"high":"mid");
+  const lab = p<=20?"低位":(p>=80?"高位":"中性");
+  return `<span class="badge ${cls}">${Number(p).toFixed(1)}%·${lab}</span>`;
+}
+
+async function jget(url){
+  const r = await fetch(url, {cache:"no-store"});
+  if(!r.ok) throw new Error("HTTP "+r.status);
+  return await r.json();
+}
+function apiUrl(reportName, columns, filter, pageSize, sortColumns, sortTypes){
+  const p = new URLSearchParams({
+    reportName, columns, pageNumber:"1", pageSize:String(pageSize),
+    sortColumns, sortTypes, filter
+  });
+  return API + "?" + p.toString();
+}
+
+async function loadUni(){
+  if(UNI) return UNI;
+  const doc = await jget("universe.json?t=" + Date.now());
+  UNI = doc;
+  UNI.byCode = new Map(); UNI.byName = new Map();
+  doc.rows.forEach(r=>{ UNI.byCode.set(r[0], r); if(!UNI.byName.has(r[1])) UNI.byName.set(r[1], r); });
+  const el = document.getElementById("snap");
+  if(el) el.textContent = "行情 " + doc.quote_date + " 收盘 · 抓取 " + (doc.fetched_at||"—");
+  return UNI;
+}
+
+function resolve(q){
+  const s = (q||"").trim();
+  if(!s) return {error:"请输入股票代码或名称"};
+  if(UNI.byCode.has(s)) return {row: UNI.byCode.get(s)};
+  if(UNI.byName.has(s)) return {row: UNI.byName.get(s)};
+  const hits = UNI.rows.filter(r => (r[1]||"").includes(s));
+  if(hits.length === 1) return {row: hits[0]};
+  if(hits.length > 1) return {error:"名称匹配多只：" + hits.slice(0,8).map(r=>`${r[1]}(${r[0]})`).join("、")};
+  return {error:`未在最新行情快照中找到「${s}」（仅覆盖沪深主板/创业板/科创板，北交所不在范围内）`};
+}
+
+async function fetchF10(code){
+  const j = await jget(apiUrl("RPT_F10_FINANCE_MAINFINADATA","ALL",`(SECUCODE="${secucode(code)}")`,10,"REPORT_DATE","-1"));
+  return ((j.result||{}).data)||[];
+}
+async function fetchBonus(code){
+  const j = await jget(apiUrl("RPT_SHAREBONUS_DET","ALL",`(SECUCODE="${secucode(code)}")`,12,"REPORT_DATE","-1"));
+  return ((j.result||{}).data)||[];
+}
+async function fetchHistory(code){
+  const filter = `(SECUCODE="${secucode(code)}")`;
+  const rows = [];
+  let page = 1;
+  while(page <= 12){
+    const url = API + "?" + new URLSearchParams({
+      reportName:"RPT_VALUEANALYSIS_DET", columns:"TRADE_DATE,PE_TTM,PB_MRQ",
+      filter, pageNumber:String(page), pageSize:"500", sortColumns:"TRADE_DATE", sortTypes:"1"
+    }).toString();
+    const j = await jget(url);
+    const res = j.result || {};
+    const data = res.data || [];
+    for(const d of data){
+      rows.push([ (d.TRADE_DATE||"").slice(0,10), num(d.PE_TTM), num(d.PB_MRQ) ]);
+    }
+    const total = res.count || 0;
+    if(!data.length || rows.length >= total) break;
+    page++;
+  }
+  return rows;
+}
+
+function cagr(end, start, years){
+  if(!end||!start||start<=0||end<=0||years<=0) return null;
+  return Math.pow(end/start, 1/years) - 1;
+}
+
+function enrich(code, base, data, bonus){
+  if(!data.length) return null;
+  const latest = data[0];
+  const roa = num(latest.ZZCJLL);
+  const roic = num(latest.ROIC);
+  const gm = num(latest.XSMLL);
+  const roe = num(latest.ROEJQ);
+  const ni = num(latest.PARENTNETPROFIT);
+  const kf = num(latest.KCFJCXSYJLR);
+
+  let kc = null, ocfSum = null, niSum = null;
+  if(data.length >= 2){
+    const ocfs = [], nis = [];
+    data.slice(0,5).forEach(d=>{
+      const o = num(d.NETCASH_OPERATE_PK), n = num(d.PARENTNETPROFIT);
+      if(o!==null && n!==null){ ocfs.push(o); nis.push(n); }
+    });
+    const sN = nis.reduce((a,b)=>a+b,0);
+    if(ocfs.length>=3 && sN>0){
+      ocfSum = ocfs.reduce((a,b)=>a+b,0); niSum = sN;
+      kc = Math.min(CFG.kc_cap, ocfSum/nis.reduce((a,b)=>a+b,0));
+    }
+  }
+
+  let kg = null;
+  if(data.length >= 4){
+    const revL = num(data[0].TOTALOPERATEREVE), rev3 = num(data[3].TOTALOPERATEREVE);
+    const g = cagr(revL, rev3, 3);
+    if(g!==null) kg = Math.min(CFG.kg_high, Math.max(CFG.kg_low, 1+g));
+  }
+
+  let prov = null;
+  const loanProv = num(latest.LOAN_PROVISION_RATIO), npl = num(latest.NONPERLOAN);
+  if(loanProv && npl && npl>0) prov = loanProv/npl*100;
+
+  let payout = null, trailingDiv = 0;
+  const byYear = {};
+  const cutoff = Date.now() - 365*86400*1000;
+  (bonus||[]).forEach(b=>{
+    const rd = b.REPORT_DATE || "";
+    const yr = rd.slice(0,4);
+    const bp = num(b.PRETAX_BONUS_RMB);
+    const eps = num(b.BASIC_EPS);
+    if(bp===null) return;
+    const rec = byYear[yr] || (byYear[yr] = {bonus:0, eps:eps});
+    rec.bonus += bp/10;
+    if(eps) rec.eps = eps;
+    const exd = (b.EX_DIVIDEND_DATE || rd).slice(0,10);
+    const t = Date.parse(exd);
+    if(isNaN(t)) trailingDiv += bp/10;
+    else if(t >= cutoff) trailingDiv += bp/10;
+  });
+  const years = Object.keys(byYear).sort().reverse();
+  if(years.length){
+    const rec = byYear[years[0]];
+    if(rec.eps && rec.bonus>0) payout = rec.bonus/rec.eps;
+  }
+
+  const price = num(base[4]);
+  const krBonus = (price && trailingDiv>0) ? trailingDiv/price*100 : null;
+  const kr = (krBonus!==null) ? krBonus : num(base[7]);
+
+  return {
+    code, name: base[1], industry: base[2], cls: base[3],
+    price: price, pe: num(base[5]), pb: num(base[6]),
+    roa: roa, roic: (roic!==null?roic:roa), roic_fallback: roic===null,
+    gm: gm, roe: roe, kf: kf,
+    kc: kc, kg: kg, prov: prov, payout: payout, kr: kr,
+    ocf5: ocfSum, np5: niSum,
+    report_date: (latest.REPORT_DATE||"").slice(0,10)
+  };
+}
+
+function scoreRow(ruler, f){
+  const pe = f.pe, pb = f.pb;
+  if(ruler==="ybr"){
+    if(!(pe>0 && f.roa>0 && f.kc>0 && f.kr>0)) return {err:"因子缺失或非正（需 PE、ROA、KC、KR 均 > 0）"};
+    if(f.kf===null || f.kf<=0) return {err:"扣非净利为负或缺失"};
+    return {val: pe/((f.roa/100)*f.kc*(f.kr/100))};
+  }
+  if(ruler==="bank"){
+    if(!(pb>0 && f.roe>0 && f.prov>0 && f.payout>0)) return {err:"因子缺失或非正（需 PB、ROE、拨备覆盖率、派息率 均 > 0）"};
+    return {val: pb/((f.roe/100)*(f.prov/100)*f.payout)};
+  }
+  if(!(pe>0 && f.roic>0 && f.gm>0 && f.kg>0)) return {err:"因子缺失或非正（需 PE、ROIC、毛利率、KG 均 > 0）"};
+  if(f.kf===null || f.kf<=0) return {err:"扣非净利为负或缺失"};
+  return {val: pe/((f.roic/100)*(f.gm/100)*f.kg)};
+}
+
+function denomOf(ruler, f){
+  if(ruler==="ybr"){
+    if(f.roa>0 && f.kc>0 && f.kr>0) return (f.roa/100)*f.kc*(f.kr/100);
+  } else if(ruler==="bank"){
+    if(f.roe>0 && f.prov>0 && f.payout>0) return (f.roe/100)*(f.prov/100)*f.payout;
+  } else {
+    if(f.roic>0 && f.gm>0 && f.kg>0) return (f.roic/100)*(f.gm/100)*f.kg;
+  }
+  return null;
+}
+
+function analyze(hist, ruler, score, mult, f){
+  const denom = denomOf(ruler, f);
+  const proxy = denom === null;
+  const raw = [];
+  hist.forEach(([d,pe,pb])=>{
+    const v = (ruler==="bank") ? pb : pe;
+    if(v!==null && v>0) raw.push([d, v]);
+  });
+  if(raw.length < 2) return null;
+  const series = proxy ? raw.slice() : raw.map(([d,v])=>[d, v/denom]);
+  const latest = Date.parse(series[series.length-1][0]);
+  function minOf(days){
+    const cut = latest - days*86400*1000;
+    let best=null;
+    series.forEach(([d,v])=>{
+      if(Date.parse(d) >= cut && (best===null || v < best[1])) best=[d,v];
+    });
+    return best ? {v:r2(best[1]), d:best[0]} : {v:null, d:null};
+  }
+  const cur = (score!==null && score>0) ? score : (denom && mult ? mult/denom : mult);
+  const vals = series.map(x=>x[1]);
+  let pct10 = null;
+  if(cur && cur>0 && vals.length){
+    pct10 = Math.round(vals.filter(v=>v<=cur).length/vals.length*1000)/10;
+  }
+  const m10 = minOf(3653), m5 = minOf(1826), m1 = minOf(365);
+  const weekly = series.filter((_,i)=>i%5===0);
+  const lastPt = series[series.length-1];
+  if(weekly[weekly.length-1][0] !== lastPt[0]) weekly.push(lastPt);
+  return {
+    score: r2(score), pct10: pct10,
+    min10y: m10.v, min10y_date: m10.d,
+    min5y: m5.v, min5y_date: m5.d,
+    min1y: m1.v, min1y_date: m1.d,
+    proxy: proxy, n_daily: series.length,
+    start: series[0][0], end: lastPt[0],
+    points: weekly.map(([d,v])=>[d, r2(v)])
+  };
+}
+
+function drawChart(box, points){
+  if(!points||!points.length){ box.innerHTML='<div class="kv">历史序列不足，无法绘制过程线</div>'; return; }
+  const W=1120, H=240, P={l:58,r:18,t:16,b:30};
+  const vals = points.map(p=>p[1]);
+  let mn = Math.min(...vals), mx = Math.max(...vals);
+  if(mx-mn < 1e-6) mx = mn + 1;
+  const X = i => P.l + (W-P.l-P.r)*i/(points.length-1);
+  const Y = v => P.t + (H-P.t-P.b)*(1-(v-mn)/(mx-mn));
+  const path = points.map((p,i)=>(i?'L':'M')+X(i).toFixed(1)+','+Y(p[1]).toFixed(1)).join('');
+  const last = points[points.length-1];
+  const d0 = points[0][0], d1 = points[Math.floor(points.length/2)][0], d2 = last[0];
+  const ylab = [mx,(mx+mn)/2,mn].map(v=>`<text x="${P.l-8}" y="${Y(v)+4}" text-anchor="end" font-size="11" fill="#64748B">${v.toFixed(1)}</text>`).join('');
+  const xlab = `<text x="${P.l}" y="${H-8}" text-anchor="start" font-size="11" fill="#64748B">${d0}</text><text x="${W/2}" y="${H-8}" text-anchor="middle" font-size="11" fill="#64748B">${d1}</text><text x="${W-P.r}" y="${H-8}" text-anchor="end" font-size="11" fill="#64748B">${d2}</text>`;
+  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" style="cursor:crosshair">
+    <line x1="${P.l}" y1="${Y(mn)}" x2="${W-P.r}" y2="${Y(mn)}" stroke="#EDF2F7"/>
+    <path d="${path}" fill="none" stroke="#1F4E79" stroke-width="1.6"/>
+    <circle cx="${X(points.length-1)}" cy="${Y(last[1])}" r="4" fill="#C05621"/>
+    ${ylab}${xlab}
+    <g class="cross" visibility="hidden">
+      <line class="gx" y1="${P.t}" y2="${H-P.b}"/>
+      <line class="gy" x1="${P.l}" x2="${W-P.r}"/>
+      <circle class="gd" r="5"/>
+      <rect class="gt-box" x="0" y="0" width="160" height="20" rx="4"/>
+      <text class="gt" x="0" y="0"></text>
+    </g></svg>`;
+  const svg = box.querySelector('svg');
+  const g = svg.querySelector('.cross');
+  const gx = g.querySelector('.gx'), gy = g.querySelector('.gy'), gd = g.querySelector('.gd'),
+        gt = g.querySelector('.gt'), gtBox = g.querySelector('.gt-box');
+  function move(e){
+    const rect = svg.getBoundingClientRect();
+    const x = (e.clientX - rect.left) * W / rect.width;
+    let i = Math.round((x - P.l)/(W-P.l-P.r)*(points.length-1));
+    i = Math.max(0, Math.min(points.length-1, i));
+    const [d,v] = points[i];
+    const cx = X(i), cy = Y(v);
+    gx.setAttribute('x1',cx); gx.setAttribute('x2',cx);
+    gy.setAttribute('y1',cy); gy.setAttribute('y2',cy);
+    gd.setAttribute('cx',cx); gd.setAttribute('cy',cy);
+    gt.textContent = `${d}　${v.toFixed(2)}`;
+    const tx = Math.min(cx+10, W-166);
+    gtBox.setAttribute('x',tx); gtBox.setAttribute('y',Math.max(P.t, cy-24));
+    gt.setAttribute('x',tx+6); gt.setAttribute('y',Math.max(P.t+14, cy-11));
+    g.setAttribute('visibility','visible');
+  }
+  svg.addEventListener('mousemove', move);
+  svg.addEventListener('touchmove', ev=>{ if(ev.touches[0]) move(ev.touches[0]); }, {passive:true});
+  svg.addEventListener('mouseleave', ()=>g.setAttribute('visibility','hidden'));
+}
+
+function card(it, idx){
+  const head = `<h3>${NAME_MAP[it.ruler]}</h3><div class="formula">${FORMULA[it.ruler]}</div>`;
+  if(!it.available){
+    return `<div class="card">${head}<div class="unavailable">当前不适用：${it.reason||"因子缺失或非正"}</div>
+      <div class="kv">${SCOPE[it.ruler]}</div></div>`;
+  }
+  const proxy = it.proxy ? '<span class="tag">因子缺失·按纯倍数口径</span>' : '';
+  return `<div class="card">${head}
+    <div class="stat">
+      <span>当前分值 <b>${fmt(it.score)}</b>${proxy}</span>
+      <span>十年分位 ${pctBadge(it.pct10)}</span>
+      <span>10年最低 <b>${fmt(it.min10y)}</b>${it.min10y_date?'（'+it.min10y_date+'）':''}</span>
+      <span>5年最低 <b>${fmt(it.min5y)}</b>${it.min5y_date?'（'+it.min5y_date+'）':''}</span>
+      <span>1年最低 <b>${fmt(it.min1y)}</b>${it.min1y_date?'（'+it.min1y_date+'）':''}</span>
+    </div>
+    <div class="kv">历史序列 ${it.start} ~ ${it.end}，共 ${it.n_daily} 个交易日；分位=当前值在历史序列中 ≤ 当前值的样本占比。</div>
+    <div class="chart" id="chart-${idx}"></div>
+  </div>`;
+}
+
+function quick(code){
+  document.getElementById('q').value = code;
+  run();
+}
+
+async function run(){
+  const q = document.getElementById('q').value.trim();
+  if(!q) return;
+  const btn = document.getElementById('btn'), OUT = document.getElementById('out');
+  btn.disabled = true;
+  OUT.innerHTML = '<div class="meta-line">读取检索清单并计算中…（首次查询需拉取历史序列，约 2-5 秒）</div>';
+  try{
+    await loadUni();
+    const hit = resolve(q);
+    if(hit.error){ OUT.innerHTML = `<div class="error">${hit.error}</div>`; return; }
+    const base = hit.row;
+    const code = base[0];
+
+    let data, bonus, hist;
+    try{
+      [data, bonus, hist] = await Promise.all([fetchF10(code), fetchBonus(code), fetchHistory(code)]);
+    }catch(e){
+      OUT.innerHTML = `<div class="error">数据接口访问失败：${e.message}。可能是网络问题或东方财富接口临时限流，请稍后重试。</div>`;
+      return;
+    }
+    const f = enrich(code, base, data, bonus);
+    if(!f){ OUT.innerHTML = `<div class="error">未取到 ${code} 的 F10 年报数据，无法计算。</div>`; return; }
+
+    const results = ["ybr","bank","tech"].map(ruler=>{
+      const s = scoreRow(ruler, f);
+      const mult = (ruler==="bank") ? f.pb : f.pe;
+      const stat = (s.val!==undefined) ? analyze(hist, ruler, s.val, mult, f) : null;
+      return {
+        ruler, available: s.val!==undefined,
+        reason: s.err || null,
+        score: s.val!==undefined ? r2(s.val) : null,
+        pct10: stat ? stat.pct10 : null,
+        min10y: stat ? stat.min10y : null, min10y_date: stat ? stat.min10y_date : null,
+        min5y: stat ? stat.min5y : null, min5y_date: stat ? stat.min5y_date : null,
+        min1y: stat ? stat.min1y : null, min1y_date: stat ? stat.min1y_date : null,
+        start: stat ? stat.start : null, end: stat ? stat.end : null,
+        n_daily: stat ? stat.n_daily : 0,
+        proxy: stat ? stat.proxy : false,
+        points: stat ? stat.points : []
+      };
+    });
+
+    const clsTxt = {ybr:"鸭比率候选", bank:"银行（鸭银率）", tech:"鸭科率候选", exclude:"已排除（非适用行业）", unclassified:"未归类"}[f.cls] || f.cls;
+    let html = `<div class="meta-line"><b>${f.name}（${f.code}）</b>｜${f.industry||"—"}｜现价 ${fmt(f.price)}｜PE(TTM) ${fmt(f.pe)}｜PB ${fmt(f.pb)}｜归类：${clsTxt}｜财务基准 ${f.report_date||"—"}</div>`;
+    html += `<div class="kv">关键因子：ROA ${fmt(f.roa)}%　ROIC ${fmt(f.roic)}${f.roic_fallback?'（以ROA替代）':''}%　毛利率 ${fmt(f.gm)}%　ROE ${fmt(f.roe)}%　KC ${fmt(f.kc)}　KG ${fmt(f.kg)}　KR ${fmt(f.kr)}%　拨备覆盖率 ${fmt(f.prov)}%　派息率 ${fmt(f.payout)}　扣非净利 ${f.kf===null?'—':(f.kf/1e8).toFixed(2)+'亿'}</div>`;
+    html += results.map((it,i)=>card(it,i)).join('');
+    OUT.innerHTML = html;
+    results.forEach((it,i)=>{ if(it.available) drawChart(document.getElementById('chart-'+i), it.points); });
+  }catch(e){
+    OUT.innerHTML = `<div class="error">查询失败：${e.message}</div>`;
+  }finally{
+    btn.disabled = false;
+  }
+}
+loadUni().catch(()=>{});
+</script></body></html>
