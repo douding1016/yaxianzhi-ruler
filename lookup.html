@@ -267,6 +267,8 @@ function analyze(hist, ruler, score, mult, f){
   });
   if(raw.length < 2) return null;
   const series = proxy ? raw.slice() : raw.map(([d,v])=>[d, v/denom]);
+  const cur0 = (score!==null && score>0) ? score : (denom && mult ? mult/denom : mult);
+  if(cur0 && cur0>0 && series.length){ series[series.length-1] = [series[series.length-1][0], cur0]; }
   const latest = Date.parse(series[series.length-1][0]);
   function minOf(days){
     const cut = latest - days*86400*1000;
@@ -362,7 +364,7 @@ function card(it, idx){
       <span>5年最低 <b>${fmt(it.min5y)}</b>${it.min5y_date?'（'+it.min5y_date+'）':''}</span>
       <span>1年最低 <b>${fmt(it.min1y)}</b>${it.min1y_date?'（'+it.min1y_date+'）':''}</span>
     </div>
-    <div class="kv">历史序列 ${it.start} ~ ${it.end}，共 ${it.n_daily} 个交易日；分位=当前值在历史序列中 ≤ 当前值的样本占比。</div>
+    <div class="kv">历史序列 ${it.start} ~ ${it.end}，共 ${it.n_daily} 个交易日；分位=当前值在历史序列中 ≤ 当前值的样本占比；末点已按当日快照分值校正。</div>
     <div class="chart" id="chart-${idx}"></div>
   </div>`;
 }
