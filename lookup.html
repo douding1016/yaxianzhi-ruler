@@ -123,7 +123,7 @@ function resolve(q){
 }
 
 async function fetchF10(code){
-  const j = await jget(apiUrl("RPT_F10_FINANCE_MAINFINADATA","ALL",`(SECUCODE="${secucode(code)}")`,10,"REPORT_DATE","-1"));
+  const j = await jget(apiUrl("RPT_F10_FINANCE_MAINFINADATA","ALL",`(SECUCODE="${secucode(code)}")(REPORT_TYPE="年报")`,10,"REPORT_DATE","-1"));
   return ((j.result||{}).data)||[];
 }
 async function fetchBonus(code){
