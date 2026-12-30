@@ -397,11 +397,17 @@ async function run(){
 
     const results = ["ybr","bank","tech"].map(ruler=>{
       const s = scoreRow(ruler, f);
+      let reason = s.err || null;
+      if(reason){
+        if(ruler==="bank" && f.cls!=="bank") reason = "非商业银行，鸭银率不适用";
+        else if(ruler==="ybr" && f.cls==="bank") reason = "银行股不适用鸭比率，请参考鸭银率";
+        else if(ruler==="tech" && f.cls==="bank") reason = "银行股不适用鸭科率，请参考鸭银率";
+      }
       const mult = (ruler==="bank") ? f.pb : f.pe;
       const stat = (s.val!==undefined) ? analyze(hist, ruler, s.val, mult, f) : null;
       return {
         ruler, available: s.val!==undefined,
-        reason: s.err || null,
+        reason: reason,
         score: s.val!==undefined ? r2(s.val) : null,
         pct10: stat ? stat.pct10 : null,
         min10y: stat ? stat.min10y : null, min10y_date: stat ? stat.min10y_date : null,
@@ -414,9 +420,12 @@ async function run(){
       };
     });
 
-    const clsTxt = {ybr:"鸭比率候选", bank:"银行（鸭银率）", tech:"鸭科率候选", exclude:"已排除（非适用行业）", unclassified:"未归类"}[f.cls] || f.cls;
+    const clsTxt = {ybr:"鸭比率候选", bank:"银行（鸭银率）", tech:"鸭科率候选", exclude:"已排除（非适用行业/ST/北交所）", unclassified:"未归类"}[f.cls] || f.cls;
     let html = `<div class="meta-line"><b>${f.name}（${f.code}）</b>｜${f.industry||"—"}｜现价 ${fmt(f.price)}｜PE(TTM) ${fmt(f.pe)}｜PB ${fmt(f.pb)}｜归类：${clsTxt}｜财务基准 ${f.report_date||"—"}</div>`;
-    html += `<div class="kv">关键因子：ROA ${fmt(f.roa)}%　ROIC ${fmt(f.roic)}${f.roic_fallback?'（以ROA替代）':''}%　毛利率 ${fmt(f.gm)}%　ROE ${fmt(f.roe)}%　KC ${fmt(f.kc)}　KG ${fmt(f.kg)}　KR ${fmt(f.kr)}%　拨备覆盖率 ${fmt(f.prov)}%　派息率 ${fmt(f.payout)}　扣非净利 ${f.kf===null?'—':(f.kf/1e8).toFixed(2)+'亿'}</div>`;
+    if(f.cls==="exclude"||f.cls==="unclassified"){
+      html += `<div class="kv">提示：该股按行业规则未进入三把尺子候选（${f.industry||"行业缺失"}），下方指标仍按公式计算，仅供对照参考。</div>`;
+    }
+    html += `<div class="kv">关键因子：ROA ${fmt(f.roa)}%　ROIC ${fmt(f.roic)}%${f.roic_fallback?'（ROIC 缺失，以 ROA 替代）':''}　毛利率 ${f.gm===null?'—':fmt(f.gm)+'%'}　ROE ${fmt(f.roe)}%　KC ${fmt(f.kc)}　KG ${fmt(f.kg)}　KR ${fmt(f.kr)}%　拨备覆盖率 ${f.prov===null?'—':fmt(f.prov)+'%'}　派息率 ${fmt(f.payout)}　扣非净利 ${f.kf===null?'—':(f.kf/1e8).toFixed(2)+'亿'}</div>`;
     html += results.map((it,i)=>card(it,i)).join('');
     OUT.innerHTML = html;
     results.forEach((it,i)=>{ if(it.available) drawChart(document.getElementById('chart-'+i), it.points); });
