@@ -10,6 +10,8 @@ body{font-family:"Microsoft YaHei","PingFang SC",sans-serif;background:var(--bg)
 .wrap{max-width:1280px;margin:0 auto}
 h1{font-size:22px;color:var(--blue);margin-bottom:6px}
 .meta{color:var(--muted);font-size:13px;margin-bottom:16px}
+.navlink{margin:-6px 0 14px}
+.navlink a{display:inline-block;background:var(--blue);color:#fff;text-decoration:none;padding:7px 14px;border-radius:8px;font-size:13px}
 .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;margin-bottom:22px}
 .card{background:#fff;border:1px solid var(--line);border-radius:10px;padding:14px}
 .card-title{font-weight:700;color:var(--blue);margin-bottom:6px}
@@ -47,6 +49,7 @@ tr.rw:hover{background:#F0F6FF}
 </style></head>
 <body><div class="wrap">
 <h1>鸭先知 · 三把尺子估值日报（A股）</h1>
+<div class="navlink"><a href="lookup.html">🔍 自定义查询：任意个股三指标 + 十年分位 + 过程线 →</a></div>
 <div class="meta">生成时间：2026-12-29 16:55:33　|　财务基准：2025-12-31 年报　|　行情：2026-12-29 收盘</div>
 <div class="cards"><div class="card"><div class="card-title">鸭比率（YBR）</div><div class="formula">YBR = PE(TTM) ÷ (ROA × KC × KR)</div><div class="factors">ROA=总资产净利率(%)；KC=近5年经营现金流净额合计/归母净利合计(上限1.8)；KR=现金股息率(%)</div><div class="scope">有利润、有现金、肯分红的消费/收息/公用事业/高周转制造；银行、分红趋零、亏损股不适用</div></div><div class="card"><div class="card-title">鸭银率</div><div class="formula">鸭银率 = PB ÷ (年化ROE × 拨备覆盖率 × 派息率)</div><div class="factors">ROE=年报加权净资产收益率(%)；拨备覆盖率=拨贷比/不良率(%)；派息率=年度每股分红/EPS</div><div class="scope">仅商业银行（国有大行、股份行、城商行、农商行）；非银金融不适用</div></div><div class="card"><div class="card-title">鸭科率（YBR-Tech）</div><div class="formula">鸭科率 = PE(TTM) ÷ (ROIC × GM × KG)</div><div class="factors">GM=毛利率(%)；KG=1+近3年营收复合增速，限制在[0.7,1.8]；ROIC缺失时以ROA替代</div><div class="scope">已盈利的制造业与科技（车企、锂电、半导体、高端制造等）；亏损期、强周期顶点、毛利率跨行业不可比</div></div></div>
 <div class="meta">
